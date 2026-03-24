@@ -1,0 +1,48 @@
+{
+  "family": "chime-recording-task",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "4096",
+  "memory": "8192",
+  "executionRoleArn": "arn:aws-us-gov:iam::<ACCOUNT_ID>:role/<EXECUTION_ROLE_NAME>",
+  "taskRoleArn": "arn:aws-us-gov:iam::<ACCOUNT_ID>:role/<TASK_ROLE_NAME>",
+  "containerDefinitions": [
+    {
+      "name": "recording-container",
+      "image": "<ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com/<REPO_NAME>:latest",
+      "essential": true,
+      "cpu": 4096,
+      "memory": 8192,
+      "memoryReservation": 8192,
+      "linuxParameters": {
+        "sharedMemorySize": 2048
+      },
+      "environment": [
+        {
+          "name": "RECORDING_ARTIFACTS_BUCKET",
+          "value": "<RECORDING_BUCKET_NAME>"
+        },
+        {
+          "name": "RECORDING_SCREEN_WIDTH",
+          "value": "1280"
+        },
+        {
+          "name": "RECORDING_SCREEN_HEIGHT",
+          "value": "720"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/chime-recording",
+          "awslogs-region": "<REGION>",
+          "awslogs-stream-prefix": "recording"
+        }
+      }
+    }
+  ],
+  "runtimePlatform": {
+    "cpuArchitecture": "X86_64",
+    "operatingSystemFamily": "LINUX"
+  }
+}
