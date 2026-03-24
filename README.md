@@ -1,6 +1,8 @@
 # Amazon Chime SDK Meeting Recording Container
 
-A headless browser-based recording bot for Amazon Chime SDK meetings, designed to run as an on-demand ECS/Fargate task in AWS GovCloud.
+A headless browser-based recording bot for Amazon Chime SDK meetings, designed to run as an on-demand ECS/Fargate task.
+
+> **Important:** This solution is specifically designed to provide meeting recording capabilities for **AWS GovCloud** environments where the native [Amazon Chime SDK Media Pipelines](https://aws.amazon.com/chime/chime-sdk/features/) service is currently not available. For standard commercial regions, using managed Media Pipelines is the strongly recommended approach.
 
 The container joins a Chime SDK meeting as a participant via a headless Firefox browser, captures the rendered audio/video using FFmpeg, and streams the recording as an MP4 to S3.
 
@@ -51,9 +53,9 @@ Key settings in the task definition:
 - **Memory**: 8192 MB — Firefox + FFmpeg + Node.js
 - **sharedMemorySize**: 2048 MB — **critical**, Firefox crashes without this
 
-## Triggering Recording from Your App
+## Triggering Recording from Your App (e.g. AWS Lambda)
 
-Start a recording by calling `ecs:RunTask` with the meeting URL as an override:
+Start a recording by invoking `ecs:RunTask` (e.g., from an AWS Lambda function triggered when your backend receives a Meeting Start event). Pass the meeting URL and Meeting ID as overrides:
 
 ```typescript
 import { ECSClient, RunTaskCommand, StopTaskCommand } from "@aws-sdk/client-ecs";
@@ -61,7 +63,7 @@ import { ECSClient, RunTaskCommand, StopTaskCommand } from "@aws-sdk/client-ecs"
 const ecs = new ECSClient({ region: "us-gov-west-1" });
 
 // Start recording
-async function startRecording(meetingUrl: string): Promise<string> {
+async function startRecording(meetingId: string, meetingUrl: string): Promise<string> {
   const result = await ecs.send(new RunTaskCommand({
     cluster: "your-cluster-name",
     taskDefinition: "chime-recording-task",
@@ -77,7 +79,8 @@ async function startRecording(meetingUrl: string): Promise<string> {
       containerOverrides: [{
         name: "recording-container",
         environment: [
-          { name: "MEETING_URL", value: meetingUrl }
+          { name: "MEETING_URL", value: meetingUrl },
+          { name: "MEETING_ID", value: meetingId }
         ]
       }]
     }
@@ -94,7 +97,7 @@ async function stopRecording(taskArn: string): Promise<void> {
 }
 ```
 
-Recordings are saved to S3 at: `s3://<bucket>/<YYYY>/<MM>/<DD>/<HH>/<timestamp>.mp4`
+Recordings are saved to S3 in a specific meeting ID subfolder with a fixed filename: `s3://<bucket>/<MEETING_ID>/recording.mp4`
 
 ## Event-Driven Recording via SQS
 
@@ -230,7 +233,8 @@ async function handleEvent(event: ChimeMeetingEvent): Promise<void> {
           containerOverrides: [{
             name: "recording-container",
             environment: [
-              { name: "MEETING_URL", value: meetingUrl }
+              { name: "MEETING_URL", value: meetingUrl },
+              { name: "MEETING_ID", value: meetingId }
             ]
           }]
         }
@@ -373,6 +377,7 @@ Environment variables passed to the container:
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `MEETING_URL` | Yes | — | Full URL of the Chime meeting page to join |
+| `MEETING_ID` | Yes | — | Unique identifier for the meeting, used to construct the S3 folder path (`<MEETING_ID>/recording.mp4`) |
 | `RECORDING_ARTIFACTS_BUCKET` | Yes | — | S3 bucket name for recording output |
 | `RECORDING_SCREEN_WIDTH` | No | 1280 | Capture width in pixels |
 | `RECORDING_SCREEN_HEIGHT` | No | 720 | Capture height in pixels |
